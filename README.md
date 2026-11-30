@@ -57,11 +57,44 @@ A fast, keyboard-driven terminal user interface (TUI) for the [Devbook](https://
 > [!NOTE]
 > `devbook-tui` connects to a running [Devbook](https://github.com/octopus-harness/devbook) backend instance (defaults to `DEVBOOK_REMOTE_URL` or `http://localhost:3000`).
 
-### Build from Source
+### Installation on macOS
+
+#### Quick Install (One-Liner)
+
+Download the pre-built Apple Silicon (arm64) binary directly from GitHub Releases into `~/.local/bin` and make it executable:
 
 ```bash
-# Build
+mkdir -p ~/.local/bin && \
+curl -fsSL https://github.com/octopus-harness/devbook-tui/releases/download/v1.0.1/devbook-tui -o ~/.local/bin/devbook-tui && \
+chmod +x ~/.local/bin/devbook-tui
+```
+
+#### PATH Setup
+
+Ensure `~/.local/bin` is in your `$PATH`. If not already configured, add it to your shell configuration (`~/.zshrc` or `~/.bashrc`):
+
+```bash
+export PATH="$HOME/.local/bin:$PATH"
+```
+
+#### macOS Gatekeeper Note
+
+If macOS displays a security prompt preventing execution of the unnotarized binary, clear the quarantine attribute:
+
+```bash
+xattr -d com.apple.quarantine ~/.local/bin/devbook-tui
+```
+
+### Building from Source
+
+Alternatively, build and install the binary from source using Cargo:
+
+```bash
+# Build release binary
 cargo build --release
+
+# The compiled binary will be located at:
+# ./target/release/devbook-tui
 
 # Run (defaults to DEVBOOK_REMOTE_URL if set, otherwise http://localhost:3000)
 cargo run
