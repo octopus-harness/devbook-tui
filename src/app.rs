@@ -893,14 +893,12 @@ impl App {
                 self.toggle_pin_current();
             }
             // Attachments
-            KeyCode::Char('A') => {
-                if self.current_prompt.is_some() {
-                    self.modal = Some(Modal::Attachments {
-                        cursor: 0,
-                        upload_input: None,
-                        dest_input: None,
-                    });
-                }
+            KeyCode::Char('A') if self.current_prompt.is_some() => {
+                self.modal = Some(Modal::Attachments {
+                    cursor: 0,
+                    upload_input: None,
+                    dest_input: None,
+                });
             }
             _ => {}
         }
