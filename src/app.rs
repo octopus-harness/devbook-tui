@@ -913,7 +913,7 @@ impl App {
                 mut custom_input,
                 entering_custom,
             }) => match key {
-                KeyCode::Esc => self.modal = None,
+                KeyCode::Esc if !entering_custom => self.modal = None,
                 KeyCode::Up => {
                     if !entering_custom && cursor > 0 {
                         self.modal = Some(Modal::HostSwitcher {
@@ -1011,7 +1011,7 @@ impl App {
                 mut as_task,
                 focus_field,
             }) => match key {
-                KeyCode::Esc => self.modal = None,
+                KeyCode::Esc if focus_field == 2 => self.modal = None,
                 KeyCode::Tab => {
                     self.modal = Some(Modal::QuickAppendPrompt {
                         content_input,
@@ -1086,7 +1086,6 @@ impl App {
                 mut desc_input,
                 focus_desc,
             }) => match key {
-                KeyCode::Esc => self.modal = None,
                 KeyCode::Tab | KeyCode::BackTab => {
                     self.modal = Some(Modal::ProjectForm {
                         id,
@@ -1149,7 +1148,7 @@ impl App {
                 mut pinned,
                 focus_field,
             }) => match key {
-                KeyCode::Esc => self.modal = None,
+                KeyCode::Esc if focus_field != 0 => self.modal = None,
                 KeyCode::Tab => {
                     let next = (focus_field + 1) % 3;
                     self.modal = Some(Modal::PromptForm {

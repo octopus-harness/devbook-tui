@@ -43,21 +43,6 @@ fn render_text_input(input: &TextInput, is_active: bool) -> Vec<Span<'static>> {
             .add_modifier(Modifier::BOLD),
     };
 
-    let mode_badge = match input.mode {
-        InputMode::Insert => Span::styled(
-            " [I]",
-            Style::default()
-                .fg(theme::ACCENT_GREEN)
-                .add_modifier(Modifier::BOLD),
-        ),
-        InputMode::Normal => Span::styled(
-            " [N]",
-            Style::default()
-                .fg(theme::ACCENT_BLUE)
-                .add_modifier(Modifier::BOLD),
-        ),
-    };
-
     let mut spans = Vec::new();
     if !before.is_empty() {
         spans.push(Span::styled(before, base_style));
@@ -66,7 +51,6 @@ fn render_text_input(input: &TextInput, is_active: bool) -> Vec<Span<'static>> {
     if !after.is_empty() {
         spans.push(Span::styled(after, base_style));
     }
-    spans.push(mode_badge);
     spans
 }
 
