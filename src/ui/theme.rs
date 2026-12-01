@@ -1,0 +1,16 @@
+use ratatui::style::Color;
+
+/// Tokyo Midnight color palette
+pub const BG_MAIN: Color = Color::Rgb(0x1a, 0x1b, 0x26);
+pub const BG_DARK: Color = Color::Rgb(0x16, 0x16, 0x1e);
+pub const BG_HIGHLIGHT: Color = Color::Rgb(0x29, 0x2e, 0x42);
+
+pub const FG_TEXT: Color = Color::Rgb(0xc0, 0xca, 0xf5);
+pub const FG_MUTED: Color = Color::Rgb(0x56, 0x5f, 0x89);
+
+pub const ACCENT_BLUE: Color = Color::Rgb(0x7a, 0xa2, 0xf7);
+pub const ACCENT_CYAN: Color = Color::Rgb(0x7d, 0xcf, 0xff);
+pub const ACCENT_GREEN: Color = Color::Rgb(0x9e, 0xce, 0x6a);
+pub const ACCENT_RED: Color = Color::Rgb(0xf7, 0x76, 0x8e);
+pub const ACCENT_YELLOW: Color = Color::Rgb(0xe0, 0xaf, 0x68);
+pub const ACCENT_PURPLE: Color = Color::Rgb(0xbb, 0x9a, 0xf7);

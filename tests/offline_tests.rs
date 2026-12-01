@@ -196,13 +196,15 @@ fn test_ui_rendering_with_test_backend() {
     terminal.draw(|f| ui::render(f, &app)).unwrap();
 
     // 4. Render Search modal
-    app.modal = Some(Modal::Search { input: "review".to_string() });
+    app.modal = Some(Modal::Search {
+        input: devbook_tui::input::TextInput::new("review"),
+    });
     terminal.draw(|f| ui::render(f, &app)).unwrap();
 
     // 5. Render QuickAppend modal
     app.modal = Some(Modal::QuickAppendPrompt {
-        content_input: "new instruction".to_string(),
-        section_input: "Guidelines".to_string(),
+        content_input: devbook_tui::input::TextInput::new("new instruction"),
+        section_input: devbook_tui::input::TextInput::new("Guidelines"),
         as_task: false,
         focus_field: 0,
     });
@@ -211,7 +213,7 @@ fn test_ui_rendering_with_test_backend() {
     // 6. Render PromptForm modal
     app.modal = Some(Modal::PromptForm {
         id: None,
-        title_input: "New Prompt".to_string(),
+        title_input: devbook_tui::input::TextInput::new("New Prompt"),
         project_choice_idx: 0,
         pinned: false,
         focus_field: 0,

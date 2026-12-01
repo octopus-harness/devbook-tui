@@ -8,6 +8,67 @@ use ratatui::{
 
 use crate::app::{App, DeleteTarget, Modal};
 use crate::format::format_bytes;
+use crate::input::{InputMode, TextInput};
+use crate::ui::theme;
+
+fn render_text_input(input: &TextInput, is_active: bool) -> Vec<Span<'static>> {
+    let base_style = if is_active {
+        Style::default().fg(theme::FG_TEXT).bg(theme::BG_HIGHLIGHT)
+    } else {
+        Style::default().fg(theme::FG_MUTED)
+    };
+
+    if !is_active {
+        return vec![Span::styled(input.value.clone(), base_style)];
+    }
+
+    let chars: Vec<char> = input.value.chars().collect();
+    let cursor = input.cursor.min(chars.len());
+    let before: String = chars[..cursor].iter().collect();
+    let cursor_ch = chars.get(cursor).copied().unwrap_or(' ');
+    let after: String = if cursor < chars.len() {
+        chars[cursor + 1..].iter().collect()
+    } else {
+        String::new()
+    };
+
+    let cursor_style = match input.mode {
+        InputMode::Insert => Style::default()
+            .fg(theme::BG_DARK)
+            .bg(theme::ACCENT_GREEN)
+            .add_modifier(Modifier::BOLD),
+        InputMode::Normal => Style::default()
+            .fg(theme::BG_DARK)
+            .bg(theme::ACCENT_BLUE)
+            .add_modifier(Modifier::BOLD),
+    };
+
+    let mode_badge = match input.mode {
+        InputMode::Insert => Span::styled(
+            " [I]",
+            Style::default()
+                .fg(theme::ACCENT_GREEN)
+                .add_modifier(Modifier::BOLD),
+        ),
+        InputMode::Normal => Span::styled(
+            " [N]",
+            Style::default()
+                .fg(theme::ACCENT_BLUE)
+                .add_modifier(Modifier::BOLD),
+        ),
+    };
+
+    let mut spans = Vec::new();
+    if !before.is_empty() {
+        spans.push(Span::styled(before, base_style));
+    }
+    spans.push(Span::styled(cursor_ch.to_string(), cursor_style));
+    if !after.is_empty() {
+        spans.push(Span::styled(after, base_style));
+    }
+    spans.push(mode_badge);
+    spans
+}
 
 pub fn render(f: &mut Frame, app: &App) {
     let modal = match &app.modal {
@@ -58,8 +119,8 @@ pub fn render(f: &mut Frame, app: &App) {
             f,
             app,
             *cursor,
-            upload_input.as_deref(),
-            dest_input.as_deref(),
+            upload_input.as_ref(),
+            dest_input.as_ref(),
         ),
         Modal::Help => render_help(f, app.config.allow_host_switcher),
     }
@@ -89,7 +150,7 @@ fn render_host_switcher(
     f: &mut Frame,
     app: &App,
     cursor: usize,
-    custom_input: &str,
+    custom_input: &TextInput,
     entering_custom: bool,
 ) {
     let area = centered_rect(60, 45, f.area());
@@ -98,8 +159,9 @@ fn render_host_switcher(
     let block = Block::default()
         .title(" Switch Devbook Host URL ")
         .borders(Borders::ALL)
-        .border_type(BorderType::Rounded)
-        .border_style(Style::default().fg(Color::Cyan));
+        .border_type(BorderType::Thick)
+        .border_style(Style::default().fg(theme::ACCENT_BLUE))
+        .style(Style::default().bg(theme::BG_DARK));
 
     let inner = block.inner(area);
     f.render_widget(block, area);
@@ -156,23 +218,16 @@ fn render_host_switcher(
         Style::default().fg(Color::Gray)
     };
 
-    lines.push(Line::from(vec![
-        Span::styled(custom_prefix, custom_style),
-        Span::styled(
-            if custom_input.is_empty() && !entering_custom {
-                "(type or press c to enter)"
-            } else {
-                custom_input
-            },
-            if entering_custom {
-                Style::default()
-                    .fg(Color::White)
-                    .bg(Color::DarkGray)
-            } else {
-                Style::default().fg(Color::Gray)
-            },
-        ),
-    ]));
+    let mut custom_line = vec![Span::styled(custom_prefix, custom_style)];
+    if custom_input.value.is_empty() && !entering_custom {
+        custom_line.push(Span::styled(
+            "(type or press c to enter)",
+            Style::default().fg(theme::FG_MUTED),
+        ));
+    } else {
+        custom_line.extend(render_text_input(custom_input, entering_custom));
+    }
+    lines.push(Line::from(custom_line));
 
     lines.push(Line::from(""));
     lines.push(Line::from(Span::styled(
@@ -183,39 +238,37 @@ fn render_host_switcher(
     f.render_widget(Paragraph::new(lines).wrap(Wrap { trim: false }), inner);
 }
 
-fn render_search(f: &mut Frame, input: &str) {
+fn render_search(f: &mut Frame, input: &TextInput) {
     let area = centered_rect(60, 20, f.area());
     f.render_widget(Clear, area);
 
     let block = Block::default()
         .title(" Search Prompts ")
         .borders(Borders::ALL)
-        .border_type(BorderType::Rounded)
-        .border_style(Style::default().fg(Color::Cyan));
+        .border_type(BorderType::Thick)
+        .border_style(Style::default().fg(theme::ACCENT_BLUE))
+        .style(Style::default().bg(theme::BG_DARK));
 
     let inner = block.inner(area);
     f.render_widget(block, area);
 
+    let mut query_line = vec![Span::styled(
+        " Query: ",
+        Style::default().fg(theme::ACCENT_CYAN),
+    )];
+    query_line.extend(render_text_input(input, true));
+
     let lines = vec![
         Line::from(Span::styled(
             "Type search query (matches title or prompt body):",
-            Style::default().fg(Color::Gray),
+            Style::default().fg(theme::FG_MUTED),
         )),
         Line::from(""),
-        Line::from(vec![
-            Span::styled(" Query: ", Style::default().fg(Color::LightCyan)),
-            Span::styled(
-                format!("{}_", input),
-                Style::default()
-                    .fg(Color::White)
-                    .bg(Color::DarkGray)
-                    .add_modifier(Modifier::BOLD),
-            ),
-        ]),
+        Line::from(query_line),
         Line::from(""),
         Line::from(Span::styled(
             "Press Enter to apply filter, Esc to cancel / clear",
-            Style::default().fg(Color::DarkGray),
+            Style::default().fg(theme::FG_MUTED),
         )),
     ];
 
@@ -224,8 +277,8 @@ fn render_search(f: &mut Frame, input: &str) {
 
 fn render_quick_append(
     f: &mut Frame,
-    content_input: &str,
-    section_input: &str,
+    content_input: &TextInput,
+    section_input: &TextInput,
     as_task: bool,
     focus_field: usize,
 ) {
@@ -235,29 +288,12 @@ fn render_quick_append(
     let block = Block::default()
         .title(" Quick Append to Prompt ")
         .borders(Borders::ALL)
-        .border_type(BorderType::Rounded)
-        .border_style(Style::default().fg(Color::Cyan));
+        .border_type(BorderType::Thick)
+        .border_style(Style::default().fg(theme::ACCENT_BLUE))
+        .style(Style::default().bg(theme::BG_DARK));
 
     let inner = block.inner(area);
     f.render_widget(block, area);
-
-    let sec_style = if focus_field == 0 {
-        Style::default()
-            .fg(Color::White)
-            .bg(Color::DarkGray)
-            .add_modifier(Modifier::BOLD)
-    } else {
-        Style::default().fg(Color::Gray)
-    };
-
-    let content_style = if focus_field == 1 {
-        Style::default()
-            .fg(Color::White)
-            .bg(Color::DarkGray)
-            .add_modifier(Modifier::BOLD)
-    } else {
-        Style::default().fg(Color::Gray)
-    };
 
     let task_mode_str = if as_task {
         "[x] Append as checklist task (- [ ] ...)"
@@ -267,36 +303,42 @@ fn render_quick_append(
 
     let task_style = if as_task {
         Style::default()
-            .fg(Color::Green)
+            .fg(theme::ACCENT_GREEN)
             .add_modifier(Modifier::BOLD)
     } else {
-        Style::default().fg(Color::Gray)
+        Style::default().fg(theme::FG_MUTED)
     };
+
+    let mut sec_line = vec![Span::styled(
+        " Section: ## ",
+        Style::default().fg(theme::ACCENT_BLUE),
+    )];
+    sec_line.extend(render_text_input(section_input, focus_field == 0));
+
+    let mut content_line = vec![Span::styled(
+        " Text:    ",
+        Style::default().fg(theme::ACCENT_BLUE),
+    )];
+    content_line.extend(render_text_input(content_input, focus_field == 1));
 
     let lines = vec![
         Line::from(Span::styled(
             "Optional Section Heading (e.g. 'Instructions' or 'Examples'):",
-            Style::default().fg(Color::LightCyan),
+            Style::default().fg(theme::ACCENT_CYAN),
         )),
-        Line::from(vec![
-            Span::styled(" Section: ## ", Style::default().fg(Color::Cyan)),
-            Span::styled(format!("{}_", section_input), sec_style),
-        ]),
+        Line::from(sec_line),
         Line::from(""),
         Line::from(Span::styled(
             "Content to append:",
-            Style::default().fg(Color::LightCyan),
+            Style::default().fg(theme::ACCENT_CYAN),
         )),
-        Line::from(vec![
-            Span::styled(" Text:    ", Style::default().fg(Color::Cyan)),
-            Span::styled(format!("{}_", content_input), content_style),
-        ]),
+        Line::from(content_line),
         Line::from(""),
         Line::from(Span::styled(task_mode_str, task_style)),
         Line::from(""),
         Line::from(Span::styled(
-            "Keys: Tab: switch field | Ctrl+T: toggle task mode | Enter: append | Esc: cancel",
-            Style::default().fg(Color::DarkGray),
+            "Keys: Tab: switch field | Space: toggle task | Enter: append | Esc: cancel",
+            Style::default().fg(theme::FG_MUTED),
         )),
     ];
 
@@ -306,8 +348,8 @@ fn render_quick_append(
 fn render_project_form(
     f: &mut Frame,
     is_edit: bool,
-    name_input: &str,
-    desc_input: &str,
+    name_input: &TextInput,
+    desc_input: &TextInput,
     focus_desc: bool,
 ) {
     let area = centered_rect(55, 35, f.area());
@@ -322,52 +364,41 @@ fn render_project_form(
     let block = Block::default()
         .title(title)
         .borders(Borders::ALL)
-        .border_type(BorderType::Rounded)
-        .border_style(Style::default().fg(Color::Cyan));
+        .border_type(BorderType::Thick)
+        .border_style(Style::default().fg(theme::ACCENT_BLUE))
+        .style(Style::default().bg(theme::BG_DARK));
 
     let inner = block.inner(area);
     f.render_widget(block, area);
 
-    let name_style = if !focus_desc {
-        Style::default()
-            .fg(Color::White)
-            .bg(Color::DarkGray)
-            .add_modifier(Modifier::BOLD)
-    } else {
-        Style::default().fg(Color::Gray)
-    };
+    let mut name_line = vec![Span::styled(
+        " Name: ",
+        Style::default().fg(theme::ACCENT_BLUE),
+    )];
+    name_line.extend(render_text_input(name_input, !focus_desc));
 
-    let desc_style = if focus_desc {
-        Style::default()
-            .fg(Color::White)
-            .bg(Color::DarkGray)
-            .add_modifier(Modifier::BOLD)
-    } else {
-        Style::default().fg(Color::Gray)
-    };
+    let mut desc_line = vec![Span::styled(
+        " Desc: ",
+        Style::default().fg(theme::ACCENT_BLUE),
+    )];
+    desc_line.extend(render_text_input(desc_input, focus_desc));
 
     let lines = vec![
         Line::from(Span::styled(
             "Project Name (required):",
-            Style::default().fg(Color::LightCyan),
+            Style::default().fg(theme::ACCENT_CYAN),
         )),
-        Line::from(vec![
-            Span::styled(" Name: ", Style::default().fg(Color::Cyan)),
-            Span::styled(format!("{}_", name_input), name_style),
-        ]),
+        Line::from(name_line),
         Line::from(""),
         Line::from(Span::styled(
             "Description (optional):",
-            Style::default().fg(Color::LightCyan),
+            Style::default().fg(theme::ACCENT_CYAN),
         )),
-        Line::from(vec![
-            Span::styled(" Desc: ", Style::default().fg(Color::Cyan)),
-            Span::styled(format!("{}_", desc_input), desc_style),
-        ]),
+        Line::from(desc_line),
         Line::from(""),
         Line::from(Span::styled(
             "Keys: Tab: switch field | Enter: save | Esc: cancel",
-            Style::default().fg(Color::DarkGray),
+            Style::default().fg(theme::FG_MUTED),
         )),
     ];
 
@@ -378,7 +409,7 @@ fn render_prompt_form(
     f: &mut Frame,
     app: &App,
     is_edit: bool,
-    title_input: &str,
+    title_input: &TextInput,
     project_choice_idx: usize,
     pinned: bool,
     focus_field: usize,
@@ -395,20 +426,12 @@ fn render_prompt_form(
     let block = Block::default()
         .title(modal_title)
         .borders(Borders::ALL)
-        .border_type(BorderType::Rounded)
-        .border_style(Style::default().fg(Color::Cyan));
+        .border_type(BorderType::Thick)
+        .border_style(Style::default().fg(theme::ACCENT_BLUE))
+        .style(Style::default().bg(theme::BG_DARK));
 
     let inner = block.inner(area);
     f.render_widget(block, area);
-
-    let title_style = if focus_field == 0 {
-        Style::default()
-            .fg(Color::White)
-            .bg(Color::DarkGray)
-            .add_modifier(Modifier::BOLD)
-    } else {
-        Style::default().fg(Color::Gray)
-    };
 
     let proj_label = if project_choice_idx == 0 {
         "(None — Standalone scratchpad)".to_string()
@@ -440,15 +463,18 @@ fn render_prompt_form(
         Style::default().fg(Color::Gray)
     };
 
+    let mut title_line = vec![Span::styled(
+        " Title:   ",
+        Style::default().fg(theme::ACCENT_BLUE),
+    )];
+    title_line.extend(render_text_input(title_input, focus_field == 0));
+
     let lines = vec![
         Line::from(Span::styled(
             "Prompt Title (required):",
-            Style::default().fg(Color::LightCyan),
+            Style::default().fg(theme::ACCENT_CYAN),
         )),
-        Line::from(vec![
-            Span::styled(" Title:   ", Style::default().fg(Color::Cyan)),
-            Span::styled(format!("{}_", title_input), title_style),
-        ]),
+        Line::from(title_line),
         Line::from(""),
         Line::from(Span::styled(
             "Assigned Project (Left/Right to choose):",
@@ -518,8 +544,8 @@ fn render_attachments(
     f: &mut Frame,
     app: &App,
     cursor: usize,
-    upload_input: Option<&str>,
-    dest_input: Option<&str>,
+    upload_input: Option<&TextInput>,
+    dest_input: Option<&TextInput>,
 ) {
     let area = centered_rect(75, 65, f.area());
     f.render_widget(Clear, area);
@@ -553,16 +579,11 @@ fn render_attachments(
                 "Enter absolute or relative path to file:",
                 Style::default().fg(Color::Gray),
             )),
-            Line::from(vec![
-                Span::styled(" Path: ", Style::default().fg(Color::LightCyan)),
-                Span::styled(
-                    format!("{}_", input),
-                    Style::default()
-                        .fg(Color::White)
-                        .bg(Color::DarkGray)
-                        .add_modifier(Modifier::BOLD),
-                ),
-            ]),
+            Line::from({
+                let mut line = vec![Span::styled(" Path: ", Style::default().fg(theme::ACCENT_CYAN))];
+                line.extend(render_text_input(input, true));
+                line
+            }),
             Line::from(""),
             Line::from(Span::styled(
                 "Press Enter to upload, Esc to cancel",
@@ -586,16 +607,11 @@ fn render_attachments(
                 "Enter destination file path:",
                 Style::default().fg(Color::Gray),
             )),
-            Line::from(vec![
-                Span::styled(" Dest: ", Style::default().fg(Color::LightCyan)),
-                Span::styled(
-                    format!("{}_", input),
-                    Style::default()
-                        .fg(Color::White)
-                        .bg(Color::DarkGray)
-                        .add_modifier(Modifier::BOLD),
-                ),
-            ]),
+            Line::from({
+                let mut line = vec![Span::styled(" Dest: ", Style::default().fg(theme::ACCENT_CYAN))];
+                line.extend(render_text_input(input, true));
+                line
+            }),
             Line::from(""),
             Line::from(Span::styled(
                 "Press Enter to download, Esc to cancel",

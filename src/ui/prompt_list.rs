@@ -9,21 +9,27 @@ use ratatui::{
 use crate::app::{App, Pane, ScopeItem};
 use crate::checklist::checklist_progress;
 use crate::format::format_date_short;
+use crate::ui::theme;
 
 pub fn render(f: &mut Frame, app: &App, area: Rect) {
     let is_focused = app.focused_pane == Pane::Prompts;
     let border_color = if is_focused {
-        Color::Cyan
+        theme::ACCENT_BLUE
     } else {
-        Color::DarkGray
+        theme::FG_MUTED
+    };
+    let border_type = if is_focused {
+        BorderType::Thick
+    } else {
+        BorderType::Plain
     };
 
     let title_style = if is_focused {
         Style::default()
-            .fg(Color::Cyan)
+            .fg(theme::ACCENT_BLUE)
             .add_modifier(Modifier::BOLD)
     } else {
-        Style::default().fg(Color::Gray)
+        Style::default().fg(theme::FG_MUTED)
     };
 
     let scope_name = match app.get_sidebar_item(app.sidebar_selected) {
@@ -124,8 +130,9 @@ pub fn render(f: &mut Frame, app: &App, area: Rect) {
 
     let block = Block::default()
         .borders(Borders::ALL)
-        .border_type(BorderType::Rounded)
+        .border_type(border_type)
         .border_style(Style::default().fg(border_color))
+        .style(Style::default().bg(theme::BG_MAIN))
         .title(Span::styled(title_text, title_style));
 
     let list = List::new(items).block(block);
