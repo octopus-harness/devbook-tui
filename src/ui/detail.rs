@@ -9,29 +9,36 @@ use ratatui::{
 use crate::app::{App, Pane, ViewMode};
 use crate::checklist::ChecklistItem;
 use crate::format::{format_date_short, word_and_line_count};
+use crate::ui::theme;
 
 pub fn render(f: &mut Frame, app: &App, area: Rect) {
     let is_focused = app.focused_pane == Pane::Detail;
     let border_color = if is_focused {
-        Color::Cyan
+        theme::ACCENT_BLUE
     } else {
-        Color::DarkGray
+        theme::FG_MUTED
+    };
+    let border_type = if is_focused {
+        BorderType::Thick
+    } else {
+        BorderType::Plain
     };
 
     let title_style = if is_focused {
         Style::default()
-            .fg(Color::Cyan)
+            .fg(theme::ACCENT_BLUE)
             .add_modifier(Modifier::BOLD)
     } else {
-        Style::default().fg(Color::Gray)
+        Style::default().fg(theme::FG_MUTED)
     };
 
     let block_title = format!(" [3] Prompt Detail [{}] ", app.view_mode.label());
 
     let block = Block::default()
         .borders(Borders::ALL)
-        .border_type(BorderType::Rounded)
+        .border_type(border_type)
         .border_style(Style::default().fg(border_color))
+        .style(Style::default().bg(theme::BG_MAIN))
         .title(Span::styled(block_title, title_style));
 
     let inner = block.inner(area);

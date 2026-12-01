@@ -7,21 +7,27 @@ use ratatui::{
 };
 
 use crate::app::{App, Pane};
+use crate::ui::theme;
 
 pub fn render(f: &mut Frame, app: &App, area: Rect) {
     let is_focused = app.focused_pane == Pane::Sidebar;
     let border_color = if is_focused {
-        Color::Cyan
+        theme::ACCENT_BLUE
     } else {
-        Color::DarkGray
+        theme::FG_MUTED
+    };
+    let border_type = if is_focused {
+        BorderType::Thick
+    } else {
+        BorderType::Plain
     };
 
     let title_style = if is_focused {
         Style::default()
-            .fg(Color::Cyan)
+            .fg(theme::ACCENT_BLUE)
             .add_modifier(Modifier::BOLD)
     } else {
-        Style::default().fg(Color::Gray)
+        Style::default().fg(theme::FG_MUTED)
     };
 
     let mut items = Vec::new();
@@ -155,8 +161,9 @@ pub fn render(f: &mut Frame, app: &App, area: Rect) {
 
     let block = Block::default()
         .borders(Borders::ALL)
-        .border_type(BorderType::Rounded)
+        .border_type(border_type)
         .border_style(Style::default().fg(border_color))
+        .style(Style::default().bg(theme::BG_MAIN))
         .title(Span::styled(" [1] Scopes & Projects ", title_style));
 
     let list = List::new(items).block(block);

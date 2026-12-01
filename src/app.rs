@@ -4,7 +4,8 @@ use std::path::PathBuf;
 
 use anyhow::Result;
 use arboard::Clipboard;
-use crossterm::event::KeyCode;
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use crate::input::{InputAction, TextInput};
 
 use crate::api::ApiClient;
 use crate::checklist::{
@@ -84,27 +85,27 @@ pub enum DeleteTarget {
 pub enum Modal {
     HostSwitcher {
         cursor: usize,
-        custom_input: String,
+        custom_input: TextInput,
         entering_custom: bool,
     },
     Search {
-        input: String,
+        input: TextInput,
     },
     QuickAppendPrompt {
-        content_input: String,
-        section_input: String,
+        content_input: TextInput,
+        section_input: TextInput,
         as_task: bool,
         focus_field: usize, // 0: content, 1: section, 2: as_task
     },
     ProjectForm {
         id: Option<u64>,
-        name_input: String,
-        desc_input: String,
+        name_input: TextInput,
+        desc_input: TextInput,
         focus_desc: bool,
     },
     PromptForm {
         id: Option<u64>,
-        title_input: String,
+        title_input: TextInput,
         project_choice_idx: usize, // 0 = None (Standalone), 1.. = index into projects
         pinned: bool,
         focus_field: usize, // 0: title, 1: project, 2: pinned
@@ -114,8 +115,8 @@ pub enum Modal {
     },
     Attachments {
         cursor: usize,
-        upload_input: Option<String>,
-        dest_input: Option<String>,
+        upload_input: Option<TextInput>,
+        dest_input: Option<TextInput>,
     },
     Help,
 }
@@ -591,7 +592,7 @@ impl App {
                 if self.config.allow_host_switcher {
                     self.modal = Some(Modal::HostSwitcher {
                         cursor: 0,
-                        custom_input: self.config.base_url.clone(),
+                        custom_input: TextInput::new(self.config.base_url.clone()),
                         entering_custom: false,
                     });
                 } else {
@@ -603,7 +604,7 @@ impl App {
             }
             KeyCode::Char('/') => {
                 self.modal = Some(Modal::Search {
-                    input: self.search_query.clone().unwrap_or_default(),
+                    input: TextInput::new(self.search_query.clone().unwrap_or_default()),
                 });
             }
             KeyCode::Char('r') => {
@@ -663,8 +664,8 @@ impl App {
             KeyCode::Char('n') => {
                 self.modal = Some(Modal::ProjectForm {
                     id: None,
-                    name_input: String::new(),
-                    desc_input: String::new(),
+                    name_input: TextInput::new(String::new()),
+                    desc_input: TextInput::new(String::new()),
                     focus_desc: false,
                 });
             }
@@ -672,8 +673,8 @@ impl App {
                 if let ScopeItem::Project(p) = self.get_sidebar_item(self.sidebar_selected) {
                     self.modal = Some(Modal::ProjectForm {
                         id: Some(p.id),
-                        name_input: p.name,
-                        desc_input: p.description.unwrap_or_default(),
+                        name_input: TextInput::new(p.name),
+                        desc_input: TextInput::new(p.description.unwrap_or_default()),
                         focus_desc: false,
                     });
                 }
@@ -729,8 +730,8 @@ impl App {
             KeyCode::Char('a') => {
                 if self.current_prompt.is_some() {
                     self.modal = Some(Modal::QuickAppendPrompt {
-                        content_input: String::new(),
-                        section_input: String::new(),
+                        content_input: TextInput::new(String::new()),
+                        section_input: TextInput::new(String::new()),
                         as_task: false,
                         focus_field: 0,
                     });
@@ -757,7 +758,7 @@ impl App {
                 };
                 self.modal = Some(Modal::PromptForm {
                     id: None,
-                    title_input: String::new(),
+                    title_input: TextInput::new(String::new()),
                     project_choice_idx: default_proj_idx,
                     pinned: false,
                     focus_field: 0,
@@ -776,7 +777,7 @@ impl App {
                         .unwrap_or(0);
                     self.modal = Some(Modal::PromptForm {
                         id: Some(detail.id),
-                        title_input: detail.title.clone(),
+                        title_input: TextInput::new(detail.title.clone()),
                         project_choice_idx: proj_choice,
                         pinned: detail.pinned,
                         focus_field: 0,
@@ -868,8 +869,8 @@ impl App {
             KeyCode::Char('a') => {
                 if self.current_prompt.is_some() {
                     self.modal = Some(Modal::QuickAppendPrompt {
-                        content_input: String::new(),
-                        section_input: String::new(),
+                        content_input: TextInput::new(String::new()),
+                        section_input: TextInput::new(String::new()),
                         as_task: false,
                         focus_field: 0,
                     });
@@ -912,7 +913,7 @@ impl App {
                 mut custom_input,
                 entering_custom,
             }) => match key {
-                KeyCode::Esc => self.modal = None,
+                KeyCode::Esc if !entering_custom => self.modal = None,
                 KeyCode::Up => {
                     if !entering_custom && cursor > 0 {
                         self.modal = Some(Modal::HostSwitcher {
@@ -946,27 +947,30 @@ impl App {
                         entering_custom: true,
                     });
                 }
-                KeyCode::Char(c) if entering_custom => {
-                    custom_input.push(c);
-                    self.modal = Some(Modal::HostSwitcher {
-                        cursor,
-                        custom_input,
-                        entering_custom: true,
-                    });
-                }
-                KeyCode::Backspace if entering_custom => {
-                    custom_input.pop();
-                    self.modal = Some(Modal::HostSwitcher {
-                        cursor,
-                        custom_input,
-                        entering_custom: true,
-                    });
+                _ if entering_custom => {
+                    let action = custom_input.handle_key(KeyEvent::new(key, KeyModifiers::NONE));
+                    match action {
+                        InputAction::Cancel => self.modal = None,
+                        InputAction::Submit => {
+                            self.modal = None;
+                            if !custom_input.value.trim().is_empty() {
+                                self.switch_host(&custom_input.value);
+                            }
+                        }
+                        InputAction::Consumed | InputAction::Ignored => {
+                            self.modal = Some(Modal::HostSwitcher {
+                                cursor,
+                                custom_input,
+                                entering_custom: true,
+                            });
+                        }
+                    }
                 }
                 KeyCode::Enter => {
                     self.modal = None;
-                    if entering_custom || cursor == self.preset_hosts.len() {
-                        if !custom_input.trim().is_empty() {
-                            self.switch_host(&custom_input);
+                    if cursor == self.preset_hosts.len() {
+                        if !custom_input.value.trim().is_empty() {
+                            self.switch_host(&custom_input.value);
                         }
                     } else if let Some(preset) = self.preset_hosts.get(cursor).cloned() {
                         self.switch_host(&preset);
@@ -975,39 +979,31 @@ impl App {
                 _ => {}
             },
 
-            Some(Modal::Search { mut input }) => match key {
-                KeyCode::Esc => {
-                    self.modal = None;
-                    self.search_query = None;
-                    self.load_prompts();
+            Some(Modal::Search { mut input }) => {
+                match input.handle_key(KeyEvent::new(key, KeyModifiers::NONE)) {
+                    InputAction::Cancel => {
+                        self.modal = None;
+                        self.search_query = None;
+                        self.load_prompts();
+                    }
+                    InputAction::Submit => {
+                        self.modal = None;
+                        self.search_query = if input.value.trim().is_empty() {
+                            None
+                        } else {
+                            Some(input.value.trim().to_string())
+                        };
+                        self.load_prompts();
+                    }
+                    InputAction::Consumed => {
+                        let q = input.value.clone();
+                        self.modal = Some(Modal::Search { input });
+                        self.search_query = if q.is_empty() { None } else { Some(q) };
+                        self.load_prompts();
+                    }
+                    InputAction::Ignored => {}
                 }
-                KeyCode::Enter => {
-                    self.modal = None;
-                    self.search_query = if input.trim().is_empty() {
-                        None
-                    } else {
-                        Some(input.trim().to_string())
-                    };
-                    self.load_prompts();
-                }
-                KeyCode::Char(c) => {
-                    input.push(c);
-                    self.modal = Some(Modal::Search {
-                        input: input.clone(),
-                    });
-                    self.search_query = Some(input);
-                    self.load_prompts();
-                }
-                KeyCode::Backspace => {
-                    input.pop();
-                    self.modal = Some(Modal::Search {
-                        input: input.clone(),
-                    });
-                    self.search_query = if input.is_empty() { None } else { Some(input) };
-                    self.load_prompts();
-                }
-                _ => {}
-            },
+            }
 
             Some(Modal::QuickAppendPrompt {
                 mut content_input,
@@ -1015,7 +1011,7 @@ impl App {
                 mut as_task,
                 focus_field,
             }) => match key {
-                KeyCode::Esc => self.modal = None,
+                KeyCode::Esc if focus_field == 2 => self.modal = None,
                 KeyCode::Tab => {
                     self.modal = Some(Modal::QuickAppendPrompt {
                         content_input,
@@ -1041,42 +1037,45 @@ impl App {
                         focus_field,
                     });
                 }
+                _ if focus_field == 0 || focus_field == 1 => {
+                    let active = if focus_field == 0 {
+                        &mut section_input
+                    } else {
+                        &mut content_input
+                    };
+                    match active.handle_key(KeyEvent::new(key, KeyModifiers::NONE)) {
+                        InputAction::Cancel => self.modal = None,
+                        InputAction::Submit => {
+                            if !content_input.value.trim().is_empty() {
+                                let sec = if section_input.value.trim().is_empty() {
+                                    None
+                                } else {
+                                    Some(section_input.value.trim())
+                                };
+                                self.append_prompt_content(content_input.value.trim(), sec, as_task);
+                            }
+                            self.modal = None;
+                        }
+                        InputAction::Consumed | InputAction::Ignored => {
+                            self.modal = Some(Modal::QuickAppendPrompt {
+                                content_input,
+                                section_input,
+                                as_task,
+                                focus_field,
+                            });
+                        }
+                    }
+                }
                 KeyCode::Enter => {
-                    if !content_input.trim().is_empty() {
-                        let sec = if section_input.trim().is_empty() {
+                    if !content_input.value.trim().is_empty() {
+                        let sec = if section_input.value.trim().is_empty() {
                             None
                         } else {
-                            Some(section_input.trim())
+                            Some(section_input.value.trim())
                         };
-                        self.append_prompt_content(content_input.trim(), sec, as_task);
+                        self.append_prompt_content(content_input.value.trim(), sec, as_task);
                     }
                     self.modal = None;
-                }
-                KeyCode::Char(c) => {
-                    if focus_field == 0 {
-                        section_input.push(c);
-                    } else if focus_field == 1 {
-                        content_input.push(c);
-                    }
-                    self.modal = Some(Modal::QuickAppendPrompt {
-                        content_input,
-                        section_input,
-                        as_task,
-                        focus_field,
-                    });
-                }
-                KeyCode::Backspace => {
-                    if focus_field == 0 {
-                        section_input.pop();
-                    } else if focus_field == 1 {
-                        content_input.pop();
-                    }
-                    self.modal = Some(Modal::QuickAppendPrompt {
-                        content_input,
-                        section_input,
-                        as_task,
-                        focus_field,
-                    });
                 }
                 _ => {}
             },
@@ -1087,7 +1086,6 @@ impl App {
                 mut desc_input,
                 focus_desc,
             }) => match key {
-                KeyCode::Esc => self.modal = None,
                 KeyCode::Tab | KeyCode::BackTab => {
                     self.modal = Some(Modal::ProjectForm {
                         id,
@@ -1096,60 +1094,51 @@ impl App {
                         focus_desc: !focus_desc,
                     });
                 }
-                KeyCode::Enter => {
-                    if !name_input.trim().is_empty() {
-                        let input = ProjectInput {
-                            name: name_input.trim().to_string(),
-                            description: if desc_input.trim().is_empty() {
-                                None
-                            } else {
-                                Some(desc_input.trim().to_string())
-                            },
-                        };
+                _ => {
+                    let active = if focus_desc {
+                        &mut desc_input
+                    } else {
+                        &mut name_input
+                    };
+                    match active.handle_key(KeyEvent::new(key, KeyModifiers::NONE)) {
+                        InputAction::Cancel => self.modal = None,
+                        InputAction::Submit => {
+                            if !name_input.value.trim().is_empty() {
+                                let input = ProjectInput {
+                                    name: name_input.value.trim().to_string(),
+                                    description: if desc_input.value.trim().is_empty() {
+                                        None
+                                    } else {
+                                        Some(desc_input.value.trim().to_string())
+                                    },
+                                };
 
-                        let res = match id {
-                            Some(pid) => self.client.update_project(pid, &input),
-                            None => self.client.create_project(&input),
-                        };
+                                let res = match id {
+                                    Some(pid) => self.client.update_project(pid, &input),
+                                    None => self.client.create_project(&input),
+                                };
 
-                        match res {
-                            Ok(p) => {
-                                self.set_status(format!("Saved project '{}'", p.name), false);
-                                self.load_stats();
-                                self.load_projects();
+                                match res {
+                                    Ok(p) => {
+                                        self.set_status(format!("Saved project '{}'", p.name), false);
+                                        self.load_stats();
+                                        self.load_projects();
+                                    }
+                                    Err(e) => self.set_status(format!("Project save error: {}", e), true),
+                                }
                             }
-                            Err(e) => self.set_status(format!("Project save error: {}", e), true),
+                            self.modal = None;
+                        }
+                        InputAction::Consumed | InputAction::Ignored => {
+                            self.modal = Some(Modal::ProjectForm {
+                                id,
+                                name_input,
+                                desc_input,
+                                focus_desc,
+                            });
                         }
                     }
-                    self.modal = None;
                 }
-                KeyCode::Char(c) => {
-                    if focus_desc {
-                        desc_input.push(c);
-                    } else {
-                        name_input.push(c);
-                    }
-                    self.modal = Some(Modal::ProjectForm {
-                        id,
-                        name_input,
-                        desc_input,
-                        focus_desc,
-                    });
-                }
-                KeyCode::Backspace => {
-                    if focus_desc {
-                        desc_input.pop();
-                    } else {
-                        name_input.pop();
-                    }
-                    self.modal = Some(Modal::ProjectForm {
-                        id,
-                        name_input,
-                        desc_input,
-                        focus_desc,
-                    });
-                }
-                _ => {}
             },
 
             Some(Modal::PromptForm {
@@ -1159,7 +1148,7 @@ impl App {
                 mut pinned,
                 focus_field,
             }) => match key {
-                KeyCode::Esc => self.modal = None,
+                KeyCode::Esc if focus_field != 0 => self.modal = None,
                 KeyCode::Tab => {
                     let next = (focus_field + 1) % 3;
                     self.modal = Some(Modal::PromptForm {
@@ -1214,8 +1203,55 @@ impl App {
                         focus_field,
                     });
                 }
+                _ if focus_field == 0 => {
+                    match title_input.handle_key(KeyEvent::new(key, KeyModifiers::NONE)) {
+                        InputAction::Cancel => self.modal = None,
+                        InputAction::Submit => {
+                            if !title_input.value.trim().is_empty() {
+                                let selected_pid = if project_choice_idx == 0 {
+                                    None
+                                } else {
+                                    self.projects.get(project_choice_idx - 1).map(|p| p.id)
+                                };
+
+                                let input = PromptInput {
+                                    title: title_input.value.trim().to_string(),
+                                    project_id: Some(selected_pid),
+                                    pinned: Some(pinned),
+                                    ..Default::default()
+                                };
+
+                                let res = match id {
+                                    Some(nid) => self.client.update_prompt(nid, &input),
+                                    None => self.client.create_prompt(&input),
+                                };
+
+                                match res {
+                                    Ok(p) => {
+                                        self.set_status(format!("Saved prompt '{}'", p.title), false);
+                                        self.load_stats();
+                                        self.load_projects();
+                                        self.load_pinned_prompts();
+                                        self.load_prompts();
+                                    }
+                                    Err(e) => self.set_status(format!("Prompt save error: {}", e), true),
+                                }
+                            }
+                            self.modal = None;
+                        }
+                        InputAction::Consumed | InputAction::Ignored => {
+                            self.modal = Some(Modal::PromptForm {
+                                id,
+                                title_input,
+                                project_choice_idx,
+                                pinned,
+                                focus_field,
+                            });
+                        }
+                    }
+                }
                 KeyCode::Enter => {
-                    if !title_input.trim().is_empty() {
+                    if !title_input.value.trim().is_empty() {
                         let selected_pid = if project_choice_idx == 0 {
                             None
                         } else {
@@ -1223,7 +1259,7 @@ impl App {
                         };
 
                         let input = PromptInput {
-                            title: title_input.trim().to_string(),
+                            title: title_input.value.trim().to_string(),
                             project_id: Some(selected_pid),
                             pinned: Some(pinned),
                             ..Default::default()
@@ -1246,26 +1282,6 @@ impl App {
                         }
                     }
                     self.modal = None;
-                }
-                KeyCode::Char(c) if focus_field == 0 => {
-                    title_input.push(c);
-                    self.modal = Some(Modal::PromptForm {
-                        id,
-                        title_input,
-                        project_choice_idx,
-                        pinned,
-                        focus_field,
-                    });
-                }
-                KeyCode::Backspace if focus_field == 0 => {
-                    title_input.pop();
-                    self.modal = Some(Modal::PromptForm {
-                        id,
-                        title_input,
-                        project_choice_idx,
-                        pinned,
-                        focus_field,
-                    });
                 }
                 _ => {}
             },
@@ -1330,34 +1346,18 @@ impl App {
                     .map(|d| d.attachments.clone())
                     .unwrap_or_default();
 
-                if let Some(mut path_str) = upload_input {
-                    match key {
-                        KeyCode::Esc => {
+                if let Some(mut path_input) = upload_input {
+                    match path_input.handle_key(KeyEvent::new(key, KeyModifiers::NONE)) {
+                        InputAction::Cancel => {
                             self.modal = Some(Modal::Attachments {
                                 cursor,
                                 upload_input: None,
                                 dest_input: None,
                             });
                         }
-                        KeyCode::Char(c) => {
-                            path_str.push(c);
-                            self.modal = Some(Modal::Attachments {
-                                cursor,
-                                upload_input: Some(path_str),
-                                dest_input: None,
-                            });
-                        }
-                        KeyCode::Backspace => {
-                            path_str.pop();
-                            self.modal = Some(Modal::Attachments {
-                                cursor,
-                                upload_input: Some(path_str),
-                                dest_input: None,
-                            });
-                        }
-                        KeyCode::Enter => {
+                        InputAction::Submit => {
                             if let Some(prompt) = &self.current_prompt {
-                                let path = std::path::Path::new(path_str.trim());
+                                let path = std::path::Path::new(path_input.value.trim());
                                 if path.exists() {
                                     match self.client.upload_attachment(prompt.id, path) {
                                         Ok(_) => {
@@ -1371,7 +1371,7 @@ impl App {
                                     }
                                 } else {
                                     self.set_status(
-                                        format!("File not found: {}", path_str),
+                                        format!("File not found: {}", path_input.value),
                                         true,
                                     );
                                 }
@@ -1382,42 +1382,32 @@ impl App {
                                 dest_input: None,
                             });
                         }
-                        _ => {}
+                        InputAction::Consumed | InputAction::Ignored => {
+                            self.modal = Some(Modal::Attachments {
+                                cursor,
+                                upload_input: Some(path_input),
+                                dest_input: None,
+                            });
+                        }
                     }
                     return;
                 }
 
-                if let Some(mut dest_str) = dest_input {
-                    match key {
-                        KeyCode::Esc => {
+                if let Some(mut dest_input_val) = dest_input {
+                    match dest_input_val.handle_key(KeyEvent::new(key, KeyModifiers::NONE)) {
+                        InputAction::Cancel => {
                             self.modal = Some(Modal::Attachments {
                                 cursor,
                                 upload_input: None,
                                 dest_input: None,
                             });
                         }
-                        KeyCode::Char(c) => {
-                            dest_str.push(c);
-                            self.modal = Some(Modal::Attachments {
-                                cursor,
-                                upload_input: None,
-                                dest_input: Some(dest_str),
-                            });
-                        }
-                        KeyCode::Backspace => {
-                            dest_str.pop();
-                            self.modal = Some(Modal::Attachments {
-                                cursor,
-                                upload_input: None,
-                                dest_input: Some(dest_str),
-                            });
-                        }
-                        KeyCode::Enter => {
+                        InputAction::Submit => {
                             if let Some(att) = attachments.get(cursor) {
-                                let path = std::path::Path::new(dest_str.trim());
+                                let path = std::path::Path::new(dest_input_val.value.trim());
                                 match self.client.download_attachment(&att.url, path) {
                                     Ok(_) => self.set_status(
-                                        format!("Saved attachment to {}", dest_str),
+                                        format!("Saved attachment to {}", dest_input_val.value),
                                         false,
                                     ),
                                     Err(e) => {
@@ -1431,7 +1421,13 @@ impl App {
                                 dest_input: None,
                             });
                         }
-                        _ => {}
+                        InputAction::Consumed | InputAction::Ignored => {
+                            self.modal = Some(Modal::Attachments {
+                                cursor,
+                                upload_input: None,
+                                dest_input: Some(dest_input_val),
+                            });
+                        }
                     }
                     return;
                 }
@@ -1459,7 +1455,7 @@ impl App {
                     KeyCode::Char('u') => {
                         self.modal = Some(Modal::Attachments {
                             cursor,
-                            upload_input: Some(String::new()),
+                            upload_input: Some(TextInput::new(String::new())),
                             dest_input: None,
                         });
                     }
@@ -1468,7 +1464,7 @@ impl App {
                             self.modal = Some(Modal::Attachments {
                                 cursor,
                                 upload_input: None,
-                                dest_input: Some(att.filename.clone()),
+                                dest_input: Some(TextInput::new(att.filename.clone())),
                             });
                         }
                     }
