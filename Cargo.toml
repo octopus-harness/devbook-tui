@@ -1,6 +1,6 @@
 [package]
 name = "devbook-tui"
-version = "1.0.1"
+version = "1.1.0"
 edition = "2021"
 authors = ["Leonid Medovyy <leonid@macron1.io>"]
 description = "A fast, keyboard-driven terminal user interface for Devbook prompt engineering workbench"
