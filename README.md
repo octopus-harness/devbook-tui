@@ -65,7 +65,7 @@ Download the pre-built Apple Silicon (arm64) binary directly from GitHub Release
 
 ```bash
 mkdir -p ~/.local/bin && \
-curl -fsSL https://github.com/octopus-harness/devbook-tui/releases/download/v1.1.0/devbook-tui -o ~/.local/bin/devbook-tui && \
+curl -fsSL https://github.com/octopus-harness/devbook-tui/releases/download/v1.1.1/devbook-tui -o ~/.local/bin/devbook-tui && \
 chmod +x ~/.local/bin/devbook-tui
 ```
 
