@@ -158,6 +158,15 @@ pub fn sort_prompts(prompts: &mut [Prompt]) {
     prompts.sort_by(|a, b| {
         b.pinned
             .cmp(&a.pinned)
+            .then_with(|| {
+                if a.pinned && b.pinned {
+                    a.pinned_position
+                        .unwrap_or(u64::MAX)
+                        .cmp(&b.pinned_position.unwrap_or(u64::MAX))
+                } else {
+                    std::cmp::Ordering::Equal
+                }
+            })
             .then_with(|| a.title.to_lowercase().cmp(&b.title.to_lowercase()))
             .then_with(|| a.title.cmp(&b.title))
             .then_with(|| a.id.cmp(&b.id))
@@ -467,8 +476,14 @@ impl App {
 
         let ids: Vec<u64> = self.prompts.iter().map(|p| p.id).collect();
         if let Err(e) = self.client.reorder_pinned(&ids) {
+            self.prompts.swap(cur_idx, new_idx);
+            self.prompts_selected = cur_idx;
             self.set_status(format!("Reorder error: {}", e), true);
         } else {
+            for (idx, prompt) in self.prompts.iter_mut().enumerate() {
+                prompt.pinned_position = Some((idx + 1) as u64);
+            }
+            self.load_pinned_prompts();
             self.set_status("Reordered pinned prompts", false);
         }
     }
@@ -1560,6 +1575,77 @@ pub mod tests {
         assert_eq!(prompts[0].id, 3); // Pinned prompt first
         assert_eq!(prompts[1].id, 2); // Apple Prompt
         assert_eq!(prompts[2].id, 1); // Zebra Prompt
+    }
+
+    #[test]
+    pub fn test_sort_prompts_respects_pinned_position() {
+        let mut prompts = vec![
+            Prompt {
+                id: 1,
+                project_id: None,
+                project_name: None,
+                title: "Alpha Unpinned".to_string(),
+                body: None,
+                pinned: false,
+                pinned_position: None,
+                attachments_count: 0,
+                created_at: None,
+                updated_at: None,
+            },
+            Prompt {
+                id: 2,
+                project_id: None,
+                project_name: None,
+                title: "Alpha Pinned (pos 2)".to_string(),
+                body: None,
+                pinned: true,
+                pinned_position: Some(2),
+                attachments_count: 0,
+                created_at: None,
+                updated_at: None,
+            },
+            Prompt {
+                id: 3,
+                project_id: None,
+                project_name: None,
+                title: "Zebra Pinned (pos 1)".to_string(),
+                body: None,
+                pinned: true,
+                pinned_position: Some(1),
+                attachments_count: 0,
+                created_at: None,
+                updated_at: None,
+            },
+            Prompt {
+                id: 4,
+                project_id: None,
+                project_name: None,
+                title: "Beta Pinned (no pos)".to_string(),
+                body: None,
+                pinned: true,
+                pinned_position: None,
+                attachments_count: 0,
+                created_at: None,
+                updated_at: None,
+            },
+            Prompt {
+                id: 5,
+                project_id: None,
+                project_name: None,
+                title: "AAA Pinned (no pos)".to_string(),
+                body: None,
+                pinned: true,
+                pinned_position: None,
+                attachments_count: 0,
+                created_at: None,
+                updated_at: None,
+            },
+        ];
+
+        sort_prompts(&mut prompts);
+
+        let ids: Vec<u64> = prompts.iter().map(|p| p.id).collect();
+        assert_eq!(ids, vec![3, 2, 5, 4, 1]);
     }
 
     #[test]
