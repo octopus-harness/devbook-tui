@@ -65,7 +65,7 @@ Download the pre-built Apple Silicon (arm64) binary directly from GitHub Release
 
 ```bash
 mkdir -p ~/.local/bin && \
-curl -fsSL https://github.com/octopus-harness/devbook-tui/releases/download/v1.1.1/devbook-tui -o ~/.local/bin/devbook-tui && \
+curl -fsSL https://github.com/octopus-harness/devbook-tui/releases/download/v1.1.2/devbook-tui -o ~/.local/bin/devbook-tui && \
 chmod +x ~/.local/bin/devbook-tui
 ```
 
@@ -79,18 +79,34 @@ export PATH="$HOME/.local/bin:$PATH"
 
 #### macOS Gatekeeper Note
 
-If macOS displays a security prompt preventing execution of the unnotarized binary, clear the quarantine attribute:
+The pre-built binary is unnotarized, so on first run macOS may terminate it with
+`zsh: terminated by signal SIGKILL (Forced quit)` or show a security prompt. Apply this
+sequence (in order):
 
 ```bash
+# macOS 15+ (Sequoia and later): the blocking attribute is com.apple.provenance,
+# and com.apple.quarantine is usually absent entirely.
+xattr -d com.apple.provenance ~/.local/bin/devbook-tui
+
+# If the binary is still SIGKILLed, ad-hoc re-sign — this is often the step that
+# actually fixes it:
+codesign -s - --force ~/.local/bin/devbook-tui
+
+# Pre-Sequoia macOS: clear the quarantine attribute instead.
 xattr -d com.apple.quarantine ~/.local/bin/devbook-tui
 ```
+
+Diagnose with `xattr -l ~/.local/bin/devbook-tui` to see which attributes are set.
 
 ### Building from Source
 
 Alternatively, build and install the binary from source using Cargo:
 
 ```bash
-# Build release binary
+# Install from crates.io
+cargo install devbook-tui
+
+# Or build the release binary from a source checkout:
 cargo build --release
 
 # The compiled binary will be located at:
